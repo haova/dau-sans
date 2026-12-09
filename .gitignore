@@ -1,0 +1,17 @@
+.DS_Store
+
+# Glyphs app backups
+*.glyphs.bak
+*~.glyphs
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Build / export output
+build/
+fonts/
+master_ufo/
+instance_ufo/
