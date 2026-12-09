@@ -6,7 +6,7 @@ from pathlib import Path
 from fontTools.ttLib import TTFont
 
 ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_REF = Path("/tmp/dm-fonts/Sans/fonts/variable")
+DEFAULT_REF = ROOT / "upstream"
 PAIRS = [
     ("DMSans[opsz,wght].ttf", "DauSans[opsz,wght].ttf", "ROMAN"),
     ("DMSans-Italic[opsz,wght].ttf", "DauSans-Italic[opsz,wght].ttf", "ITALIC"),
@@ -57,7 +57,7 @@ def format_unicode_range(codepoints):
 
 
 def update_preview_ranges(ranges_by_tag: dict):
-    preview_path = ROOT / "preview.html"
+    preview_path = ROOT / "scripts" / "50-preview.html"
     if not preview_path.exists():
         return
     html = preview_path.read_text(encoding="utf-8")

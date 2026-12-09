@@ -13,10 +13,10 @@ __pycache__/
 
 # Build / export output
 build/
-fonts/
 master_ufo/
 master_ufos/
 instance_ufo/
 instance_ufos/
 build.ninja
 .ninja_log
+.ninja_lock

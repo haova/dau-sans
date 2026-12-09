@@ -98,6 +98,14 @@ def font_to_json(font: GSFont) -> dict:
             layers_data[m.id] = {
                 "width": float(layer.width),
                 "paths": extract_layer_data(font, layer, m.id),
+                "anchors": [
+                    {
+                        "name": a.name,
+                        "x": float(a.position.x),
+                        "y": float(a.position.y),
+                    }
+                    for a in layer.anchors
+                ],
             }
         glyphs.append(
             {
@@ -271,6 +279,21 @@ INDEX_HTML = """<!doctype html>
     justify-content: center;
     align-items: center;
     background: #121212;
+    position: relative;
+  }
+  .cursor-coord {
+    position: absolute;
+    pointer-events: none;
+    display: none;
+    padding: 3px 7px;
+    border-radius: 5px;
+    background: rgba(24, 24, 27, 0.9);
+    border: 1px solid #3f3f46;
+    color: #e5e7eb;
+    font-family: monospace;
+    font-size: 12px;
+    white-space: nowrap;
+    z-index: 2;
   }
   .modal-body svg {
     width: 100%;
@@ -461,7 +484,23 @@ function interpolateLayer(g, b) {
     }
     paths.push({ closed: p00.closed, nodes });
   }
-  return { width, paths };
+
+  const anchors = [];
+  for (const a00 of (l00.anchors || [])) {
+    const a10 = (l10.anchors || []).find(a => a.name === a00.name);
+    const a01 = (l01.anchors || []).find(a => a.name === a00.name);
+    const a11 = (l11.anchors || []).find(a => a.name === a00.name);
+    if (a10 && a01 && a11) {
+      anchors.push({
+        name: a00.name,
+        x: a00.x * k00 + a10.x * k10 + a01.x * k01 + a11.x * k11,
+        y: a00.y * k00 + a10.y * k10 + a01.y * k01 + a11.y * k11,
+      });
+    } else {
+      anchors.push(a00);
+    }
+  }
+  return { width, paths, anchors };
 }
 
 function renderGrid() {
@@ -585,13 +624,22 @@ function openDetail(g) {
       }
     }
   }
+  if (layer && layer.anchors) {
+    for (const a of layer.anchors) {
+      const rx = Math.round(a.x);
+      const ry = Math.round(a.y);
+      overlay += `<polygon points="${a.x},${a.y - 7} ${a.x + 7},${a.y} ${a.x},${a.y + 7} ${a.x - 7},${a.y}" fill="#f43f5e" stroke="#111" stroke-width="1.5" />`;
+      overlay += `<text x="10" y="-6" transform="translate(${a.x}, ${a.y}) scale(1, -1)" font-size="12" font-weight="600" font-family="monospace" fill="#fda4af">${a.name} (${rx},${ry})</text>`;
+    }
+  }
 
   document.getElementById("modalTitle").textContent =
     `${g.name}${g.unicode ? ` (U+${g.unicode})` : ""} — width: ${Math.round(w)} | opsz=${opszU} wght=${wghtU}`;
 
-  document.getElementById("modalBody").innerHTML = `
+  const modalBody = document.getElementById("modalBody");
+  modalBody.innerHTML = `
     <svg viewBox="${vbX} ${vbY} ${vbW} ${vbH}">
-      <g transform="scale(1, -1)">
+      <g id="glyphSpace" transform="scale(1, -1)">
         <line x1="${vbX}" y1="0" x2="${vbX + vbW}" y2="0" stroke="#444" stroke-width="2" />
         <line x1="${vbX}" y1="${xh}" x2="${vbX + vbW}" y2="${xh}" stroke="#2f2f2f" stroke-width="1.5" stroke-dasharray="6 6" />
         <line x1="${vbX}" y1="${ch}" x2="${vbX + vbW}" y2="${ch}" stroke="#2f2f2f" stroke-width="1.5" stroke-dasharray="6 6" />
@@ -603,7 +651,28 @@ function openDetail(g) {
         ${overlay}
       </g>
     </svg>
+    <div id="cursorCoord" class="cursor-coord"></div>
   `;
+
+  const svgEl = modalBody.querySelector("svg");
+  const glyphSpace = modalBody.querySelector("#glyphSpace");
+  const coordEl = modalBody.querySelector("#cursorCoord");
+  svgEl.addEventListener("mousemove", (e) => {
+    const ctm = glyphSpace.getScreenCTM();
+    if (!ctm) return;
+    const pt = svgEl.createSVGPoint();
+    pt.x = e.clientX;
+    pt.y = e.clientY;
+    const glyphPt = pt.matrixTransform(ctm.inverse());
+    const bodyRect = modalBody.getBoundingClientRect();
+    coordEl.textContent = `${Math.round(glyphPt.x)}, ${Math.round(glyphPt.y)}`;
+    coordEl.style.left = `${e.clientX - bodyRect.left + 10}px`;
+    coordEl.style.top = `${e.clientY - bodyRect.top + 18}px`;
+    coordEl.style.display = "block";
+  });
+  svgEl.addEventListener("mouseleave", () => {
+    coordEl.style.display = "none";
+  });
   document.getElementById("modalBackdrop").classList.add("open");
 }
 

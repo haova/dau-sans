@@ -36,27 +36,71 @@ DOTBELOW_SPECS = [
 ]
 
 HOOKABOVE_SPECS = [
-    ("Ahookabove", "1EA2", "A"),
-    ("ahookabove", "1EA3", "a"),
-    ("Abrevehookabove", "1EB2", "Abreve"),
-    ("abrevehookabove", "1EB3", "abreve"),
-    ("Acircumflexhookabove", "1EA8", "Acircumflex"),
-    ("acircumflexhookabove", "1EA9", "acircumflex"),
-    ("Ehookabove", "1EBA", "E"),
-    ("ehookabove", "1EBB", "e"),
-    ("Ecircumflexhookabove", "1EC2", "Ecircumflex"),
-    ("ecircumflexhookabove", "1EC3", "ecircumflex"),
-    ("Ihookabove", "1EC8", "I"),
-    ("ihookabove", "1EC9", "idotless"),
-    ("Ohookabove", "1ECE", "O"),
-    ("ohookabove", "1ECF", "o"),
-    ("Ocircumflexhookabove", "1ED4", "Ocircumflex"),
-    ("ocircumflexhookabove", "1ED5", "ocircumflex"),
-    ("Uhookabove", "1EE6", "U"),
-    ("uhookabove", "1EE7", "u"),
-    ("Yhookabove", "1EF6", "Y"),
-    ("yhookabove", "1EF7", "y"),
+    ("Ahookabove", "1EA2", "A", "hookabovecomb"),
+    ("ahookabove", "1EA3", "a", "hookabovecomb"),
+    ("Abrevehookabove", "1EB2", "Abreve", "hookabovecomb"),
+    ("abrevehookabove", "1EB3", "abreve", "hookabovecomb"),
+    ("Acircumflexhookabove", "1EA8", "Acircumflex", "hookabovecomb"),
+    ("acircumflexhookabove", "1EA9", "acircumflex", "hookabovecomb"),
+    ("Ehookabove", "1EBA", "E", "hookabovecomb"),
+    ("ehookabove", "1EBB", "e", "hookabovecomb"),
+    ("Ecircumflexhookabove", "1EC2", "Ecircumflex", "hookabovecomb"),
+    ("ecircumflexhookabove", "1EC3", "ecircumflex", "hookabovecomb"),
+    ("Ihookabove", "1EC8", "I", "hookabovecomb"),
+    ("ihookabove", "1EC9", "idotless", "hookabovecomb"),
+    ("Ohookabove", "1ECE", "O", "hookabovecomb"),
+    ("ohookabove", "1ECF", "o", "hookabovecomb"),
+    ("Ocircumflexhookabove", "1ED4", "Ocircumflex", "hookabovecomb"),
+    ("ocircumflexhookabove", "1ED5", "ocircumflex", "hookabovecomb"),
+    ("Uhookabove", "1EE6", "U", "hookabovecomb"),
+    ("uhookabove", "1EE7", "u", "hookabovecomb"),
+    ("Yhookabove", "1EF6", "Y", "hookabovecomb"),
+    ("yhookabove", "1EF7", "y", "hookabovecomb"),
 ]
+
+CIRCUMFLEX_STACKED_SPECS = [
+    ("Acircumflexacute", "1EA4", "Acircumflex", "acutecomb"),
+    ("acircumflexacute", "1EA5", "acircumflex", "acutecomb"),
+    ("Acircumflexgrave", "1EA6", "Acircumflex", "gravecomb"),
+    ("acircumflexgrave", "1EA7", "acircumflex", "gravecomb"),
+    ("Acircumflextilde", "1EAA", "Acircumflex", "tildecomb"),
+    ("acircumflextilde", "1EAB", "acircumflex", "tildecomb"),
+    ("Ecircumflexacute", "1EBE", "Ecircumflex", "acutecomb"),
+    ("ecircumflexacute", "1EBF", "ecircumflex", "acutecomb"),
+    ("Ecircumflexgrave", "1EC0", "Ecircumflex", "gravecomb"),
+    ("ecircumflexgrave", "1EC1", "ecircumflex", "gravecomb"),
+    ("Ecircumflextilde", "1EC4", "Ecircumflex", "tildecomb"),
+    ("ecircumflextilde", "1EC5", "ecircumflex", "tildecomb"),
+    ("Ocircumflexacute", "1ED0", "Ocircumflex", "acutecomb"),
+    ("ocircumflexacute", "1ED1", "ocircumflex", "acutecomb"),
+    ("Ocircumflexgrave", "1ED2", "Ocircumflex", "gravecomb"),
+    ("ocircumflexgrave", "1ED3", "ocircumflex", "gravecomb"),
+    ("Ocircumflextilde", "1ED6", "Ocircumflex", "tildecomb"),
+    ("ocircumflextilde", "1ED7", "ocircumflex", "tildecomb"),
+]
+
+BREVE_STACKED_SPECS = [
+    ("Abreveacute", "1EAE", "Abreve", "acutecomb"),
+    ("abreveacute", "1EAF", "abreve", "acutecomb"),
+    ("Abrevegrave", "1EB0", "Abreve", "gravecomb"),
+    ("abrevegrave", "1EB1", "abreve", "gravecomb"),
+    ("Abrevetilde", "1EB4", "Abreve", "tildecomb"),
+    ("abrevetilde", "1EB5", "abreve", "tildecomb"),
+]
+
+TOP_MARK_SPECS = HOOKABOVE_SPECS + CIRCUMFLEX_STACKED_SPECS + BREVE_STACKED_SPECS
+
+# (underlying_mark_group, tone_mark_name) -> (x_ratio_on_mark_width, vertical_gap)
+STACKED_MARK_RULES = {
+    ("circumflex", "tildecomb"): (0.50, 44.0),
+    ("circumflex", "acutecomb"): (1.25, -25.0),
+    ("circumflex", "gravecomb"): (0.75, -25.0),
+    ("circumflex", "hookabovecomb"): (1.00, -25.0),
+    ("breve", "tildecomb"): (0.50, 44.0),
+    ("breve", "acutecomb"): (0.75, 0.0),
+    ("breve", "gravecomb"): (0.25, 0.0),
+    ("breve", "hookabovecomb"): (0.50, 0.0),
+}
 
 BASE_FALLBACK = {
     "Abreve": "A",
@@ -202,7 +246,9 @@ def component_bounds(font: GSFont, comp: GSComponent, master_id: str, ox=0.0, oy
     return cx, cy, cx, cy
 
 
-def base_top_pos(font: GSFont, base_name: str, master):
+def base_top_pos(
+    font: GSFont, base_name: str, master, mark_name: str = "hookabovecomb"
+):
     """Return (x, y) attachment point for top-stacked marks on `base_name`."""
     base_layer = font.glyphs[base_name].layers[master.id]
     top = find_anchor(base_layer, "top")
@@ -213,33 +259,43 @@ def base_top_pos(font: GSFont, base_name: str, master):
     if len(base_layer.components) >= 2:
         mark_comp = base_layer.components[-1]
         xmin, ymin, xmax, ymax = component_bounds(font, mark_comp, master.id)
-        mcx, mcy = (xmin + xmax) / 2, (ymin + ymax) / 2
+        mcy = (ymin + ymax) / 2
 
-        hook_layer = font.glyphs["hookabovecomb"].layers[master.id]
-        _, hook_ymin, _, _ = layer_bounds(hook_layer)
-        hook_anchor = find_anchor(hook_layer, "_top")
-        my = hook_anchor.position.y if hook_anchor else 526.0
+        comp_name = mark_comp.componentName
+        mark_group = (
+            "circumflex"
+            if comp_name.startswith("circumflexcomb")
+            else "breve"
+            if comp_name.startswith("brevecomb")
+            else None
+        )
+        x_ratio, gap = STACKED_MARK_RULES.get((mark_group, mark_name), (0.50, 44.0))
 
-        # Place hookabovecomb 44u above the underlying mark along the italic axis.
-        ty_attach = my + (ymax + 44.0 - hook_ymin)
+        tone_layer = font.glyphs[mark_name].layers[master.id]
+        _, tone_ymin, _, _ = layer_bounds(tone_layer)
+        tone_anchor = find_anchor(tone_layer, "_top")
+        my = tone_anchor.position.y if tone_anchor else 526.0
+
+        # Position the tone mark relative to the underlying mark along the italic axis.
+        ty_attach = my + (ymax + gap - tone_ymin)
+        tx_base = xmin + (xmax - xmin) * x_ratio
         slant = (
             math.tan(math.radians(master.italicAngle)) if master.italicAngle else 0.0
         )
-        return mcx + slant * (ty_attach - mcy), ty_attach
+        return tx_base + slant * (ty_attach - mcy), ty_attach
 
     xmin, _, xmax, ymax = layer_bounds(base_layer)
     return (xmin + xmax) / 2, ymax
 
 
-def _add_mark_composites(
-    font: GSFont, specs, mark_name: str, mark_anchor_name: str, base_pos_fn
-):
-    """Create composite glyphs by attaching `mark_name` to each base in `specs`."""
-    mark_glyph = font.glyphs[mark_name]
-    for name, uni, base_name in specs:
+def _add_mark_composites(font: GSFont, specs, mark_anchor_name: str, base_pos_fn):
+    """Create composite glyphs by attaching each spec's mark to its base."""
+    for spec in specs:
+        name, uni, base_name, mark_name = spec
         if font.glyphs[name] is not None:
             continue
         base_glyph = font.glyphs[base_name]
+        mark_glyph = font.glyphs[mark_name]
         glyph = GSGlyph(name)
         glyph.unicode = uni
         glyph.category = "Letter"
@@ -255,7 +311,7 @@ def _add_mark_composites(
 
             dst_layer.components.append(GSComponent(base_name))
 
-            bx, by = base_pos_fn(font, base_name, master)
+            bx, by = base_pos_fn(font, base_name, master, mark_name)
             m_anchor = find_anchor(mark_layer, mark_anchor_name)
             mx = m_anchor.position.x if m_anchor else 0.0
             my = m_anchor.position.y if m_anchor else 0.0
@@ -265,13 +321,14 @@ def _add_mark_composites(
 
 
 def add_dotbelow_composites(font: GSFont):
+    specs = [(name, uni, base, "dotbelowcomb") for name, uni, base in DOTBELOW_SPECS]
     _add_mark_composites(
-        font, DOTBELOW_SPECS, "dotbelowcomb", "_bottom", base_bottom_pos
+        font, specs, "_bottom", lambda f, b, m, _mark: base_bottom_pos(f, b, m)
     )
 
 
-def add_hookabove_composites(font: GSFont):
-    _add_mark_composites(font, HOOKABOVE_SPECS, "hookabovecomb", "_top", base_top_pos)
+def add_top_mark_composites(font: GSFont):
+    _add_mark_composites(font, TOP_MARK_SPECS, "_top", base_top_pos)
 
 
 def rename_font(font: GSFont):
@@ -405,7 +462,7 @@ def process(font: GSFont):
     add_dotbelowcomb(font)
     add_dotbelow_composites(font)
     add_hookabovecomb(font)
-    add_hookabove_composites(font)
+    add_top_mark_composites(font)
 
 
 def main():
