@@ -53,11 +53,12 @@ jobs:
         id: meta
         run: |
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-            VERSION="${GITHUB_REF_NAME#v}"
+            TAG="${GITHUB_REF_NAME}"
           else
             VERSION="$(tr -d '[:space:]' < VERSION)"
+            TAG="v${VERSION}"
           fi
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Upload fonts to S3
         env:
@@ -65,7 +66,7 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
         run: |
-          DEST="s3://${{ secrets.S3_BUCKET }}/haova/dau-sans/${{ steps.meta.outputs.version }}/fonts"
+          DEST="s3://${{ secrets.S3_BUCKET }}/haova/dau-sans/${{ steps.meta.outputs.tag }}/fonts"
           aws s3 sync fonts/ "$DEST/" \
             --endpoint-url "${{ secrets.S3_ENDPOINT }}" \
             --cache-control "public, max-age=31536000, immutable" \
