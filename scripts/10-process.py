@@ -35,6 +35,29 @@ DOTBELOW_SPECS = [
     ("ydotbelow", "1EF5", "y"),
 ]
 
+HOOKABOVE_SPECS = [
+    ("Ahookabove", "1EA2", "A"),
+    ("ahookabove", "1EA3", "a"),
+    ("Abrevehookabove", "1EB2", "Abreve"),
+    ("abrevehookabove", "1EB3", "abreve"),
+    ("Acircumflexhookabove", "1EA8", "Acircumflex"),
+    ("acircumflexhookabove", "1EA9", "acircumflex"),
+    ("Ehookabove", "1EBA", "E"),
+    ("ehookabove", "1EBB", "e"),
+    ("Ecircumflexhookabove", "1EC2", "Ecircumflex"),
+    ("ecircumflexhookabove", "1EC3", "ecircumflex"),
+    ("Ihookabove", "1EC8", "I"),
+    ("ihookabove", "1EC9", "idotless"),
+    ("Ohookabove", "1ECE", "O"),
+    ("ohookabove", "1ECF", "o"),
+    ("Ocircumflexhookabove", "1ED4", "Ocircumflex"),
+    ("ocircumflexhookabove", "1ED5", "ocircumflex"),
+    ("Uhookabove", "1EE6", "U"),
+    ("uhookabove", "1EE7", "u"),
+    ("Yhookabove", "1EF6", "Y"),
+    ("yhookabove", "1EF7", "y"),
+]
+
 BASE_FALLBACK = {
     "Abreve": "A",
     "abreve": "a",
@@ -159,9 +182,61 @@ def base_bottom_pos(font: GSFont, base_name: str, master):
     return (xmin + xmax) / 2, 0.0
 
 
-def add_dotbelow_composites(font: GSFont):
-    mark_glyph = font.glyphs["dotbelowcomb"]
-    for name, uni, base_name in DOTBELOW_SPECS:
+def component_bounds(font: GSFont, comp: GSComponent, master_id: str, ox=0.0, oy=0.0):
+    """Return transformed bounding box (xmin, ymin, xmax, ymax) of a component."""
+    layer = font.glyphs[comp.componentName].layers[master_id]
+    cx, cy = ox + comp.position.x, oy + comp.position.y
+    if layer.paths:
+        xmin, ymin, xmax, ymax = layer_bounds(layer)
+        return xmin + cx, ymin + cy, xmax + cx, ymax + cy
+    if layer.components:
+        boxes = [
+            component_bounds(font, sub, master_id, cx, cy) for sub in layer.components
+        ]
+        return (
+            min(b[0] for b in boxes),
+            min(b[1] for b in boxes),
+            max(b[2] for b in boxes),
+            max(b[3] for b in boxes),
+        )
+    return cx, cy, cx, cy
+
+
+def base_top_pos(font: GSFont, base_name: str, master):
+    """Return (x, y) attachment point for top-stacked marks on `base_name`."""
+    base_layer = font.glyphs[base_name].layers[master.id]
+    top = find_anchor(base_layer, "top")
+    if top is not None:
+        return top.position.x, top.position.y
+
+    # Stacked bases (e.g. Acircumflex, abreve) carry their mark as the last component.
+    if len(base_layer.components) >= 2:
+        mark_comp = base_layer.components[-1]
+        xmin, ymin, xmax, ymax = component_bounds(font, mark_comp, master.id)
+        mcx, mcy = (xmin + xmax) / 2, (ymin + ymax) / 2
+
+        hook_layer = font.glyphs["hookabovecomb"].layers[master.id]
+        _, hook_ymin, _, _ = layer_bounds(hook_layer)
+        hook_anchor = find_anchor(hook_layer, "_top")
+        my = hook_anchor.position.y if hook_anchor else 526.0
+
+        # Place hookabovecomb 44u above the underlying mark along the italic axis.
+        ty_attach = my + (ymax + 44.0 - hook_ymin)
+        slant = (
+            math.tan(math.radians(master.italicAngle)) if master.italicAngle else 0.0
+        )
+        return mcx + slant * (ty_attach - mcy), ty_attach
+
+    xmin, _, xmax, ymax = layer_bounds(base_layer)
+    return (xmin + xmax) / 2, ymax
+
+
+def _add_mark_composites(
+    font: GSFont, specs, mark_name: str, mark_anchor_name: str, base_pos_fn
+):
+    """Create composite glyphs by attaching `mark_name` to each base in `specs`."""
+    mark_glyph = font.glyphs[mark_name]
+    for name, uni, base_name in specs:
         if font.glyphs[name] is not None:
             continue
         base_glyph = font.glyphs[base_name]
@@ -180,15 +255,23 @@ def add_dotbelow_composites(font: GSFont):
 
             dst_layer.components.append(GSComponent(base_name))
 
-            bx, by = base_bottom_pos(font, base_name, master)
-            m_anchor = find_anchor(mark_layer, "_bottom")
+            bx, by = base_pos_fn(font, base_name, master)
+            m_anchor = find_anchor(mark_layer, mark_anchor_name)
             mx = m_anchor.position.x if m_anchor else 0.0
             my = m_anchor.position.y if m_anchor else 0.0
 
-            mark_comp = GSComponent(
-                "dotbelowcomb", offset=(round(bx - mx), round(by - my))
-            )
+            mark_comp = GSComponent(mark_name, offset=(round(bx - mx), round(by - my)))
             dst_layer.components.append(mark_comp)
+
+
+def add_dotbelow_composites(font: GSFont):
+    _add_mark_composites(
+        font, DOTBELOW_SPECS, "dotbelowcomb", "_bottom", base_bottom_pos
+    )
+
+
+def add_hookabove_composites(font: GSFont):
+    _add_mark_composites(font, HOOKABOVE_SPECS, "hookabovecomb", "_top", base_top_pos)
 
 
 def rename_font(font: GSFont):
@@ -205,9 +288,47 @@ def rename_font(font: GSFont):
                         prop._localized_values[lang] = val.replace(OLD_NAME, NEW_NAME)
 
 
+def _trim_cubic_start_by_slope(n0, n1, n2, n3, ref_node, slope_dx_dy: float):
+    """Trim cubic Bezier (n0..n3) via De Casteljau so (ref_node -> n0) matches slope.
+
+    Updates n0, n1, n2 in place so the remaining curve to n3 is unchanged.
+    """
+    p0 = (n0.position.x, n0.position.y)
+    p1 = (n1.position.x, n1.position.y)
+    p2 = (n2.position.x, n2.position.y)
+    p3 = (n3.position.x, n3.position.y)
+    rx, ry = ref_node.position.x, ref_node.position.y
+
+    lo, hi = 0.0, 1.0
+    for _ in range(40):
+        t = (lo + hi) / 2
+        u = 1.0 - t
+        bx = u**3 * p0[0] + 3 * u**2 * t * p1[0] + 3 * u * t**2 * p2[0] + t**3 * p3[0]
+        by = u**3 * p0[1] + 3 * u**2 * t * p1[1] + 3 * u * t**2 * p2[1] + t**3 * p3[1]
+        if bx < rx + slope_dx_dy * (ry - by):
+            lo = t
+        else:
+            hi = t
+
+    u = 1.0 - t
+    q01 = (u * p0[0] + t * p1[0], u * p0[1] + t * p1[1])
+    q12 = (u * p1[0] + t * p2[0], u * p1[1] + t * p2[1])
+    q23 = (u * p2[0] + t * p3[0], u * p2[1] + t * p3[1])
+    r01 = (u * q01[0] + t * q12[0], u * q01[1] + t * q12[1])
+    r12 = (u * q12[0] + t * q23[0], u * q12[1] + t * q23[1])
+    s0 = (u * r01[0] + t * r12[0], u * r01[1] + t * r12[1])
+
+    n0.position.x, n0.position.y = round(s0[0]), round(s0[1])
+    n1.position.x, n1.position.y = round(r12[0]), round(r12[1])
+    n2.position.x, n2.position.y = round(q23[0]), round(q23[1])
+
+
 def add_hookabovecomb(font: GSFont):
+    """Build hookabovecomb by rotating ogonekcomb 180 degrees per master."""
     if font.glyphs["hookabovecomb"] is not None:
         return
+    ogonek_glyph = font.glyphs["ogonekcomb"]
+    accent_glyph = font.glyphs["dotaccentcomb"]
     glyph = GSGlyph("hookabovecomb")
     glyph.unicode = "0309"
     glyph.category = "Mark"
@@ -215,85 +336,68 @@ def add_hookabovecomb(font: GSFont):
     font.glyphs.append(glyph)
 
     for master in font.masters:
+        ogonek_layer = ogonek_glyph.layers[master.id]
+        accent_layer = accent_glyph.layers[master.id]
         dst_layer = ensure_layer(glyph, master.id)
         dst_layer.width = 0
 
-        opsz, wght = master.axes
-        t_w = (wght - 20.0) / (171.0 - 20.0)
-        p_w = t_w**1.15
-        is_small = max(0.0, 1.0 - opsz / 100.0)
+        # 1. Clone ogonekcomb paths, rotate 180 degrees, remove tail nodes 13 & 14,
+        #    and align nodes 2, 3, 12, 13 onto the single line passing through 2 -> 13.
+        rot_paths = []
+        for path in ogonek_layer.paths:
+            cloned = path.clone()
+            for node in cloned.nodes:
+                node.position.x = -node.position.x
+                node.position.y = -node.position.y
+            cloned.nodes[12].smooth = False
+            cloned.nodes[15].smooth = False
+            del cloned.nodes[14]
+            del cloned.nodes[13]
+            n2, n12, n13 = cloned.nodes[2], cloned.nodes[12], cloned.nodes[13]
+            line_slope = (n13.position.x - n2.position.x) / (
+                n2.position.y - n13.position.y
+            )
+            _trim_cubic_start_by_slope(
+                cloned.nodes[3],
+                cloned.nodes[4],
+                cloned.nodes[5],
+                cloned.nodes[6],
+                n2,
+                line_slope,
+            )
+            n12.position.x = round(
+                n2.position.x + line_slope * (n2.position.y - n12.position.y)
+            )
+            rot_paths.append(cloned)
 
-        stem_side = 20.0 + 72.0 * p_w
-        stem_top = 19.0 + 65.0 * p_w
-        neck = 18.0 + 60.0 * p_w
+        # 2. Measure bounds of the rotated contour.
+        rxmin, rymin, rxmax, rymax = points_bounds(
+            [n for p in rot_paths for n in p.nodes]
+        )
+        rcx, rcy = (rxmin + rxmax) / 2, (rymin + rymax) / 2
+        w = rxmax - rxmin
 
-        bowl_w = 165.0 + 90.0 * t_w + 12.0 * is_small
-        hook_h = 170.0 + 55.0 * t_w
+        # 3. Anchor vertical reference `ty` from dotaccentcomb's `_top` anchor.
+        top_anchor = find_anchor(accent_layer, "_top")
+        ty = top_anchor.position.y if top_anchor else 526.0
 
-        x_out_l = 0.0
-        x_out_r = bowl_w
-        x_in_l = x_out_l + stem_side * 0.96
-        x_in_r = x_out_r - stem_side
-        x_top_cx = (x_out_l + x_out_r) * 0.5
-        x_in_cx = (x_in_l + x_in_r) * 0.5
-
-        x_end = x_top_cx - 18.0 + 4.0 * is_small - 4.0 * t_w
-        flat_in = 8.0 + 4.0 * t_w
-
-        y_neck_bot = 555.0 + 30.0 * is_small
-        y_neck_top = y_neck_bot + neck
-        y_top = y_neck_bot + hook_h
-        y_in_top = y_top - stem_top
-        y_mid_r = y_neck_bot + hook_h * 0.50
-        y_mid_l = y_neck_bot + hook_h * 0.52 - 6.0 * t_w
-
-        nodes_spec = [
-            ((x_end, y_neck_bot), "line", False),
-            ((x_end + (x_out_r - x_end) * 0.58, y_neck_bot), "offcurve", False),
-            ((x_out_r, y_neck_bot + (y_mid_r - y_neck_bot) * 0.30), "offcurve", False),
-            ((x_out_r, y_mid_r), "curve", True),
-            ((x_out_r, y_mid_r + (y_top - y_mid_r) * 0.61), "offcurve", False),
-            ((x_top_cx + (x_out_r - x_top_cx) * 0.59, y_top), "offcurve", False),
-            ((x_top_cx, y_top), "curve", True),
-            ((x_out_l + (x_top_cx - x_out_l) * 0.49, y_top), "offcurve", False),
-            ((x_out_l, y_mid_l + (y_top - y_mid_l) * 0.60), "offcurve", False),
-            ((x_out_l, y_mid_l), "curve", False),
-            ((x_in_l, y_mid_l), "line", False),
-            ((x_in_l, y_mid_l + (y_in_top - y_mid_l) * 0.60), "offcurve", False),
-            ((x_in_cx - (x_in_cx - x_in_l) * 0.51, y_in_top), "offcurve", False),
-            ((x_in_cx, y_in_top), "curve", True),
-            ((x_in_cx + (x_in_r - x_in_cx) * 0.60, y_in_top), "offcurve", False),
-            ((x_in_r, y_mid_r + (y_in_top - y_mid_r) * 0.62), "offcurve", False),
-            ((x_in_r, y_mid_r), "curve", True),
-            ((x_in_r, y_neck_top + (y_mid_r - y_neck_top) * 0.30), "offcurve", False),
-            (
-                ((x_end + flat_in) + (x_in_r - (x_end + flat_in)) * 0.52, y_neck_top),
-                "offcurve",
-                False,
-            ),
-            ((x_end + flat_in, y_neck_top), "curve", True),
-            ((x_end, y_neck_top), "line", False),
-        ]
-
+        # 4. Place the lowest point at `ty + 59` and align center on the italic axis.
+        dy = round((ty + 59.0) - rymin)
+        new_cy = rcy + dy
         slant = (
             math.tan(math.radians(master.italicAngle)) if master.italicAngle else 0.0
         )
-        path = GSPath()
-        path.closed = True
-        for (x, y), ntype, smooth in nodes_spec:
-            path.nodes.append(
-                GSNode(
-                    (round(x + slant * y), round(y)),
-                    type=ntype,
-                    smooth=smooth,
-                )
-            )
-        dst_layer.paths.append(path)
+        dx = round((w / 2 + slant * new_cy) - rcx)
 
-        anchor_y = 496.0 + 30.0 * is_small
-        dst_layer.anchors.append(
-            GSAnchor("_top", Point(round(x_top_cx + slant * anchor_y), round(anchor_y)))
-        )
+        # 5. Translate by `(dx, dy)` and project center down to `ty` for `_top`.
+        for cloned in rot_paths:
+            for node in cloned.nodes:
+                node.position.x += dx
+                node.position.y += dy
+            dst_layer.paths.append(cloned)
+
+        anchor_x = round((rcx + dx) - slant * (new_cy - ty))
+        dst_layer.anchors.append(GSAnchor("_top", Point(anchor_x, round(ty))))
 
 
 def process(font: GSFont):
@@ -301,6 +405,7 @@ def process(font: GSFont):
     add_dotbelowcomb(font)
     add_dotbelow_composites(font)
     add_hookabovecomb(font)
+    add_hookabove_composites(font)
 
 
 def main():
