@@ -4,8 +4,16 @@ Vietnamese localization of [DM Sans](https://github.com/googlefonts/dm-fonts), s
 
 ## Quick Start
 
+Primary CDN:
+
 ```html
 <link rel="stylesheet" href="https://cdn.haova.me/haova/dau-sans/v1.0.0/fonts/dau-sans.css" />
+```
+
+jsDelivr:
+
+```html
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/haova/dau-sans@v1.0.0/fonts/dau-sans.css" />
 ```
 
 ```css
