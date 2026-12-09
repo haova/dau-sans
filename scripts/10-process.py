@@ -1,7 +1,9 @@
+import argparse
 import math
 from pathlib import Path
 
-from glyphsLib import GSAnchor, GSComponent, GSFont, GSGlyph, GSLayer
+from editor_lib import font_to_json, serve_data
+from glyphsLib import GSAnchor, GSComponent, GSFont, GSGlyph, GSLayer, GSNode, GSPath
 from glyphsLib.types import Point
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -199,14 +201,126 @@ def rename_font(font: GSFont):
                         prop._localized_values[lang] = val.replace(OLD_NAME, NEW_NAME)
 
 
+def add_hookabovecomb(font: GSFont):
+    if font.glyphs["hookabovecomb"] is not None:
+        return
+    glyph = GSGlyph("hookabovecomb")
+    glyph.unicode = "0309"
+    glyph.category = "Mark"
+    glyph.subCategory = "Nonspacing"
+    font.glyphs.append(glyph)
+
+    for master in font.masters:
+        dst_layer = ensure_layer(glyph, master.id)
+        dst_layer.width = 0
+
+        opsz, wght = master.axes
+        t_w = (wght - 20.0) / (171.0 - 20.0)
+        p_w = t_w**1.15
+        is_small = max(0.0, 1.0 - opsz / 100.0)
+
+        stem_side = 20.0 + 72.0 * p_w
+        stem_top = 19.0 + 65.0 * p_w
+        neck = 18.0 + 60.0 * p_w
+
+        bowl_w = 165.0 + 90.0 * t_w + 12.0 * is_small
+        hook_h = 170.0 + 55.0 * t_w
+
+        x_out_l = 0.0
+        x_out_r = bowl_w
+        x_in_l = x_out_l + stem_side * 0.96
+        x_in_r = x_out_r - stem_side
+        x_top_cx = (x_out_l + x_out_r) * 0.5
+        x_in_cx = (x_in_l + x_in_r) * 0.5
+
+        x_end = x_top_cx - 18.0 + 4.0 * is_small - 4.0 * t_w
+        flat_in = 8.0 + 4.0 * t_w
+
+        y_neck_bot = 555.0 + 30.0 * is_small
+        y_neck_top = y_neck_bot + neck
+        y_top = y_neck_bot + hook_h
+        y_in_top = y_top - stem_top
+        y_mid_r = y_neck_bot + hook_h * 0.50
+        y_mid_l = y_neck_bot + hook_h * 0.52 - 6.0 * t_w
+
+        nodes_spec = [
+            ((x_end, y_neck_bot), "line", False),
+            ((x_end + (x_out_r - x_end) * 0.58, y_neck_bot), "offcurve", False),
+            ((x_out_r, y_neck_bot + (y_mid_r - y_neck_bot) * 0.30), "offcurve", False),
+            ((x_out_r, y_mid_r), "curve", True),
+            ((x_out_r, y_mid_r + (y_top - y_mid_r) * 0.61), "offcurve", False),
+            ((x_top_cx + (x_out_r - x_top_cx) * 0.59, y_top), "offcurve", False),
+            ((x_top_cx, y_top), "curve", True),
+            ((x_out_l + (x_top_cx - x_out_l) * 0.49, y_top), "offcurve", False),
+            ((x_out_l, y_mid_l + (y_top - y_mid_l) * 0.60), "offcurve", False),
+            ((x_out_l, y_mid_l), "curve", False),
+            ((x_in_l, y_mid_l), "line", False),
+            ((x_in_l, y_mid_l + (y_in_top - y_mid_l) * 0.60), "offcurve", False),
+            ((x_in_cx - (x_in_cx - x_in_l) * 0.51, y_in_top), "offcurve", False),
+            ((x_in_cx, y_in_top), "curve", True),
+            ((x_in_cx + (x_in_r - x_in_cx) * 0.60, y_in_top), "offcurve", False),
+            ((x_in_r, y_mid_r + (y_in_top - y_mid_r) * 0.62), "offcurve", False),
+            ((x_in_r, y_mid_r), "curve", True),
+            ((x_in_r, y_neck_top + (y_mid_r - y_neck_top) * 0.30), "offcurve", False),
+            (
+                ((x_end + flat_in) + (x_in_r - (x_end + flat_in)) * 0.52, y_neck_top),
+                "offcurve",
+                False,
+            ),
+            ((x_end + flat_in, y_neck_top), "curve", True),
+            ((x_end, y_neck_top), "line", False),
+        ]
+
+        slant = (
+            math.tan(math.radians(master.italicAngle)) if master.italicAngle else 0.0
+        )
+        path = GSPath()
+        path.closed = True
+        for (x, y), ntype, smooth in nodes_spec:
+            path.nodes.append(
+                GSNode(
+                    (round(x + slant * y), round(y)),
+                    type=ntype,
+                    smooth=smooth,
+                )
+            )
+        dst_layer.paths.append(path)
+
+        anchor_y = 496.0 + 30.0 * is_small
+        dst_layer.anchors.append(
+            GSAnchor("_top", Point(round(x_top_cx + slant * anchor_y), round(anchor_y)))
+        )
+
+
 def process(font: GSFont):
     rename_font(font)
     add_dotbelowcomb(font)
     add_dotbelow_composites(font)
+    add_hookabovecomb(font)
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Process upstream .glyphs to sources.")
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        help="Serve processed glyphs on the web grid preview after processing.",
+    )
+    parser.add_argument(
+        "--italic",
+        action="store_true",
+        help="With --live, preview the Italic font instead of Roman.",
+    )
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=8056,
+        help="HTTP server port for --live (default: 8056)",
+    )
+    args = parser.parse_args()
+
     SOURCES.mkdir(exist_ok=True)
+    processed_fonts = {}
     for src in sorted(UPSTREAM.glob("*.glyphs")):
         font = GSFont(str(src))
         process(font)
@@ -215,6 +329,14 @@ def main():
         )
         font.save(str(dst))
         print(f"{src.relative_to(ROOT)} -> {dst.relative_to(ROOT)}")
+        processed_fonts[src.name] = font
+
+    if args.live:
+        target_name = "DMSans-Italic.glyphs" if args.italic else "DMSans.glyphs"
+        live_font = processed_fonts.get(target_name) or next(
+            iter(processed_fonts.values())
+        )
+        serve_data(font_to_json(live_font), port=args.port)
 
 
 if __name__ == "__main__":
