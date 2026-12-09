@@ -11,6 +11,7 @@ UPSTREAM = ROOT / "upstream"
 SOURCES = ROOT / "sources"
 OLD_NAME = "DM Sans"
 NEW_NAME = "Dau Sans"
+VERSION_FILE = ROOT / "VERSION"
 
 DOTBELOW_SPECS = [
     ("Adotbelow", "1EA0", "A"),
@@ -33,6 +34,10 @@ DOTBELOW_SPECS = [
     ("udotbelow", "1EE5", "u"),
     ("Ydotbelow", "1EF4", "Y"),
     ("ydotbelow", "1EF5", "y"),
+    ("Ohorndotbelow", "1EE2", "Ohorn"),
+    ("ohorndotbelow", "1EE3", "ohorn"),
+    ("Uhorndotbelow", "1EF0", "Uhorn"),
+    ("uhorndotbelow", "1EF1", "uhorn"),
 ]
 
 HOOKABOVE_SPECS = [
@@ -88,7 +93,35 @@ BREVE_STACKED_SPECS = [
     ("abrevetilde", "1EB5", "abreve", "tildecomb"),
 ]
 
-TOP_MARK_SPECS = HOOKABOVE_SPECS + CIRCUMFLEX_STACKED_SPECS + BREVE_STACKED_SPECS
+HORN_SPECS = [
+    ("Ohorn", "01A0", "O"),
+    ("ohorn", "01A1", "o"),
+    ("Uhorn", "01AF", "U"),
+    ("uhorn", "01B0", "u"),
+]
+
+HORN_TOP_SPECS = [
+    ("Ohornacute", "1EDA", "Ohorn", "acutecomb"),
+    ("ohornacute", "1EDB", "ohorn", "acutecomb"),
+    ("Ohorngrave", "1EDC", "Ohorn", "gravecomb"),
+    ("ohorngrave", "1EDD", "ohorn", "gravecomb"),
+    ("Ohornhookabove", "1EDE", "Ohorn", "hookabovecomb"),
+    ("ohornhookabove", "1EDF", "ohorn", "hookabovecomb"),
+    ("Ohorntilde", "1EE0", "Ohorn", "tildecomb"),
+    ("ohorntilde", "1EE1", "ohorn", "tildecomb"),
+    ("Uhornacute", "1EE8", "Uhorn", "acutecomb"),
+    ("uhornacute", "1EE9", "uhorn", "acutecomb"),
+    ("Uhorngrave", "1EEA", "Uhorn", "gravecomb"),
+    ("uhorngrave", "1EEB", "uhorn", "gravecomb"),
+    ("Uhornhookabove", "1EEC", "Uhorn", "hookabovecomb"),
+    ("uhornhookabove", "1EED", "uhorn", "hookabovecomb"),
+    ("Uhorntilde", "1EEE", "Uhorn", "tildecomb"),
+    ("uhorntilde", "1EEF", "uhorn", "tildecomb"),
+]
+
+TOP_MARK_SPECS = (
+    HOOKABOVE_SPECS + CIRCUMFLEX_STACKED_SPECS + BREVE_STACKED_SPECS + HORN_TOP_SPECS
+)
 
 # (underlying_mark_group, tone_mark_name) -> (x_ratio_on_mark_width, vertical_gap)
 STACKED_MARK_RULES = {
@@ -111,6 +144,10 @@ BASE_FALLBACK = {
     "ecircumflex": "e",
     "Ocircumflex": "O",
     "ocircumflex": "o",
+    "Ohorn": "O",
+    "ohorn": "o",
+    "Uhorn": "U",
+    "uhorn": "u",
 }
 
 
@@ -256,12 +293,19 @@ def base_top_pos(
         return top.position.x, top.position.y
 
     # Stacked bases (e.g. Acircumflex, abreve) carry their mark as the last component.
+    # For horn bases (Ohorn, uhorn), tone marks still attach to the base letter's `top`.
     if len(base_layer.components) >= 2:
         mark_comp = base_layer.components[-1]
+        comp_name = mark_comp.componentName
+        if comp_name == "horncomb" and base_name in BASE_FALLBACK:
+            fb_layer = font.glyphs[BASE_FALLBACK[base_name]].layers[master.id]
+            fb_top = find_anchor(fb_layer, "top")
+            if fb_top is not None:
+                return fb_top.position.x, fb_top.position.y
+
         xmin, ymin, xmax, ymax = component_bounds(font, mark_comp, master.id)
         mcy = (ymin + ymax) / 2
 
-        comp_name = mark_comp.componentName
         mark_group = (
             "circumflex"
             if comp_name.startswith("circumflexcomb")
@@ -457,9 +501,127 @@ def add_hookabovecomb(font: GSFont):
         dst_layer.anchors.append(GSAnchor("_top", Point(anchor_x, round(ty))))
 
 
+def add_horncomb(font: GSFont):
+    """Build horncomb by rotating ogonekcomb 180 degrees per master."""
+    if font.glyphs["horncomb"] is not None:
+        return
+    ogonek_glyph = font.glyphs["ogonekcomb"]
+    accent_glyph = font.glyphs["dotaccentcomb"]
+    glyph = GSGlyph("horncomb")
+    glyph.unicode = "031B"
+    glyph.category = "Mark"
+    glyph.subCategory = "Nonspacing"
+    font.glyphs.append(glyph)
+
+    for master in font.masters:
+        ogonek_layer = ogonek_glyph.layers[master.id]
+        accent_layer = accent_glyph.layers[master.id]
+        dst_layer = ensure_layer(glyph, master.id)
+        dst_layer.width = 0
+
+        rot_paths = []
+        stem_node = None
+        for path in ogonek_layer.paths:
+            cloned = path.clone()
+            for node in cloned.nodes:
+                node.position.x = -node.position.x
+                node.position.y = -node.position.y
+            if len(cloned.nodes) > 13:
+                stem_node = cloned.nodes[13]
+            if len(cloned.nodes) > 21:
+                cloned.nodes[6].type = "line"
+                cloned.nodes[6].smooth = False
+                cloned.nodes[21].smooth = False
+                for _ in range(6):
+                    del cloned.nodes[0]
+            rot_paths.append(cloned)
+
+        rxmin, rymin, _, _ = points_bounds([n for p in rot_paths for n in p.nodes])
+        top_anchor = find_anchor(accent_layer, "_top")
+        ty = top_anchor.position.y if top_anchor else 526.0
+        dx = round(-rxmin)
+        dy = round(ty - rymin)
+
+        for cloned in rot_paths:
+            for node in cloned.nodes:
+                node.position.x += dx
+                node.position.y += dy
+            dst_layer.paths.append(cloned)
+
+        if stem_node is not None:
+            hx = round(stem_node.position.x)
+            hy = round(stem_node.position.y)
+        else:
+            hx, hy = 0, round(ty)
+        dst_layer.anchors.append(GSAnchor("_horn", Point(hx, hy)))
+
+
+def add_horn_composites(font: GSFont):
+    """Create Ohorn, ohorn, Uhorn, uhorn by attaching horncomb to top-right."""
+    horn_glyph = font.glyphs["horncomb"]
+    for name, uni, base_name in HORN_SPECS:
+        if font.glyphs[name] is not None:
+            continue
+        base_glyph = font.glyphs[base_name]
+        glyph = GSGlyph(name)
+        glyph.unicode = uni
+        glyph.category = "Letter"
+        glyph.leftKerningGroup = base_glyph.leftKerningGroup
+        font.glyphs.append(glyph)
+
+        is_o = base_name in ("O", "o")
+        for master in font.masters:
+            base_layer = base_glyph.layers[master.id]
+            horn_layer = horn_glyph.layers[master.id]
+            dst_layer = ensure_layer(glyph, master.id)
+
+            bxmin, bymin, bxmax, bymax = layer_bounds(base_layer)
+            hxmin, hymin, hxmax, hymax = layer_bounds(horn_layer)
+            horn_anch = find_anchor(horn_layer, "_horn")
+            hx = horn_anch.position.x if horn_anch else hxmin
+            hy = horn_anch.position.y if horn_anch else hymin
+
+            # Attach horn stem to O/o (x=mid(node2,node5), y=node5) or U/u (node4 / node7).
+            nodes = base_layer.paths[0].nodes
+            if is_o:
+                n2, n5 = nodes[2].position, nodes[5].position
+                attach_x = (n2.x + n5.x) / 2
+                attach_y = n5.y - (45.0 if base_name == "O" else 35.0)
+            else:
+                u_node = nodes[4 if base_name == "U" else 7].position
+                attach_x, attach_y = u_node.x, u_node.y
+            ox = round(attach_x - hx)
+            oy = round(attach_y - hy)
+
+            dst_layer.components.append(GSComponent(base_name))
+            dst_layer.components.append(GSComponent("horncomb", offset=(ox, oy)))
+
+            base_rsb = base_layer.width - bxmax
+            new_xmax = max(bxmax, hxmax + ox)
+            dst_layer.width = round(new_xmax + base_rsb)
+
+
+def set_version(font: GSFont):
+    """Sync font versionMajor/versionMinor from the root VERSION file."""
+    if not VERSION_FILE.exists():
+        return
+    raw = VERSION_FILE.read_text(encoding="utf-8").strip().lstrip("v")
+    parts = [int(p) for p in raw.split(".") if p.isdigit()]
+    if not parts:
+        return
+    major = parts[0]
+    minor = parts[1] if len(parts) > 1 else 0
+    patch = parts[2] if len(parts) > 2 else 0
+    font.versionMajor = major
+    font.versionMinor = minor * 100 + patch
+
+
 def process(font: GSFont):
     rename_font(font)
+    set_version(font)
     add_dotbelowcomb(font)
+    add_horncomb(font)
+    add_horn_composites(font)
     add_dotbelow_composites(font)
     add_hookabovecomb(font)
     add_top_mark_composites(font)
