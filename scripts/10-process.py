@@ -47,12 +47,16 @@ BASE_FALLBACK = {
 }
 
 
-def layer_bounds(layer: GSLayer):
-    xs = [n.position.x for p in layer.paths for n in p.nodes]
-    ys = [n.position.y for p in layer.paths for n in p.nodes]
+def points_bounds(nodes):
+    xs = [n.position.x for n in nodes]
+    ys = [n.position.y for n in nodes]
     if not xs:
         return 0.0, 0.0, 0.0, 0.0
     return min(xs), min(ys), max(xs), max(ys)
+
+
+def layer_bounds(layer: GSLayer):
+    return points_bounds([n for p in layer.paths for n in p.nodes])
 
 
 def find_anchor(layer: GSLayer, name: str):
@@ -72,18 +76,12 @@ def ensure_layer(glyph: GSGlyph, master_id: str):
     return layer
 
 
-def dot_scale_for_master(master_name: str):
-    if "Thin" in master_name:
-        return 0.60
-    if "Light" in master_name:
-        return 0.91
-    return 1.0
-
-
 def add_dotbelowcomb(font: GSFont):
+    """Build dotbelowcomb from the dot of `i`, positioned below baseline per master."""
     if font.glyphs["dotbelowcomb"] is not None:
         return
-    src_glyph = font.glyphs["dotaccentcomb"]
+    i_glyph = font.glyphs["i"]
+    accent_glyph = font.glyphs["dotaccentcomb"]
     glyph = GSGlyph("dotbelowcomb")
     glyph.unicode = "0323"
     glyph.category = "Mark"
@@ -91,36 +89,42 @@ def add_dotbelowcomb(font: GSFont):
     font.glyphs.append(glyph)
 
     for master in font.masters:
-        src_layer = src_glyph.layers[master.id]
+        i_layer = i_glyph.layers[master.id]
+        accent_layer = accent_glyph.layers[master.id]
         dst_layer = ensure_layer(glyph, master.id)
         dst_layer.width = 0
 
-        xmin, ymin, xmax, ymax = layer_bounds(src_layer)
-        cx, cy = (xmin + xmax) / 2, (ymin + ymax) / 2
-        scale = dot_scale_for_master(master.name)
+        # 1. Extract the upper dot contour from `i` and measure its bounds/center.
+        dot_path = max(i_layer.paths, key=lambda p: min(n.position.y for n in p.nodes))
+        ixmin, iymin, ixmax, iymax = points_bounds(dot_path.nodes)
+        icx, icy = (ixmin + ixmax) / 2, (iymin + iymax) / 2
+        w = ixmax - ixmin
 
-        top_anchor = find_anchor(src_layer, "_top")
-        tx = top_anchor.position.x if top_anchor else cx
-        ty = top_anchor.position.y if top_anchor else ymin - 60
+        # 2. Reuse dotaccentcomb's clearance from `_top` to its bottom edge (min 50u).
+        _, d_ymin, _, _ = layer_bounds(accent_layer)
+        top_anchor = find_anchor(accent_layer, "_top")
+        ty = top_anchor.position.y if top_anchor else d_ymin - 60
+        gap = max(d_ymin - ty, 50.0)
 
-        gap = max(ymin - ty, 50.0)
-        scaled_ymax = cy + (ymax - cy) * scale
-        dy = -gap - scaled_ymax
-        dx = (
-            math.tan(math.radians(master.italicAngle)) * dy
-            if master.italicAngle
-            else 0.0
+        # 3. Compute integer offsets: place dot top at `-gap` and align center on the
+        #    master's italic axis passing through `(w / 2, 0)`.
+        dy = round(-gap - iymax)
+        new_cy = icy + dy
+        slant = (
+            math.tan(math.radians(master.italicAngle)) if master.italicAngle else 0.0
         )
+        dx = round((w / 2 + slant * new_cy) - icx)
 
-        for path in src_layer.paths:
-            cloned = path.clone()
-            for node in cloned.nodes:
-                node.position.x = cx + (node.position.x - cx) * scale + dx
-                node.position.y = cy + (node.position.y - cy) * scale + dy
-            dst_layer.paths.append(cloned)
+        # 4. Clone `i`'s dot and translate by `(dx, dy)` to preserve its exact outline.
+        cloned = dot_path.clone()
+        for node in cloned.nodes:
+            node.position.x += dx
+            node.position.y += dy
+        dst_layer.paths.append(cloned)
 
-        anchor_x = tx + dx
-        dst_layer.anchors.append(GSAnchor("_bottom", Point(round(anchor_x), 0)))
+        # 5. Project the translated center back to `y = 0` along the slant for `_bottom`.
+        anchor_x = round((icx + dx) - slant * new_cy)
+        dst_layer.anchors.append(GSAnchor("_bottom", Point(anchor_x, 0)))
 
 
 def base_bottom_pos(font: GSFont, base_name: str, master):
