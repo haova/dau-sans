@@ -67,6 +67,29 @@ def update_preview_ranges(ranges_by_tag: dict):
     preview_path.write_text(html, encoding="utf-8")
 
 
+def write_dau_sans_css(ranges_by_tag: dict):
+    css_path = ROOT / "fonts" / "dau-sans.css"
+    faces = [
+        ("ROMAN", "normal", "webfonts/DauSans[opsz,wght].woff2"),
+        ("ITALIC", "italic", "webfonts/DauSans-Italic[opsz,wght].woff2"),
+    ]
+    blocks = []
+    for tag, style, url in faces:
+        urange = ranges_by_tag.get(tag, "")
+        range_line = f"  unicode-range: {urange};\n" if urange else ""
+        blocks.append(
+            f"@font-face {{\n"
+            f'  font-family: "Dau Sans";\n'
+            f'  src: url("{url}") format("woff2");\n'
+            f"  font-weight: 100 1000;\n"
+            f"  font-style: {style};\n"
+            f"  font-display: swap;\n"
+            f"{range_line}"
+            f"}}"
+        )
+    css_path.write_text("\n\n".join(blocks) + "\n", encoding="utf-8")
+
+
 def verify_pair(ref_path: Path, built_path: Path):
     errors = []
     if not ref_path.exists():
@@ -175,6 +198,7 @@ def main():
 
     if ranges_by_tag:
         update_preview_ranges(ranges_by_tag)
+        write_dau_sans_css(ranges_by_tag)
 
     if all_errors:
         for e in all_errors[:20]:

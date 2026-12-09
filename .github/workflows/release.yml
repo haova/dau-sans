@@ -1,0 +1,84 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  github-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+            TAG="${GITHUB_REF_NAME}"
+          else
+            VERSION="$(tr -d '[:space:]' < VERSION)"
+            TAG="v${VERSION}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Package fonts zip
+        run: |
+          ZIP_PATH="${RUNNER_TEMP}/dau-sans-${{ steps.meta.outputs.version }}.zip"
+          (cd fonts && zip -r "$ZIP_PATH" .)
+          echo "zip_path=${ZIP_PATH}" >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Dau Sans v${{ steps.meta.outputs.version }}
+          files: ${{ env.zip_path }}
+          generate_release_notes: true
+
+  upload-s3:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Resolve version
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="$(tr -d '[:space:]' < VERSION)"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload fonts to S3
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          DEST="s3://${{ secrets.S3_BUCKET }}/haova/dau-sans/${{ steps.meta.outputs.version }}/fonts"
+          aws s3 sync fonts/ "$DEST/" \
+            --endpoint-url "${{ secrets.S3_ENDPOINT }}" \
+            --cache-control "public, max-age=31536000, immutable" \
+            --exclude "*" --include "*.ttf" --content-type "font/ttf"
+          aws s3 sync fonts/ "$DEST/" \
+            --endpoint-url "${{ secrets.S3_ENDPOINT }}" \
+            --cache-control "public, max-age=31536000, immutable" \
+            --exclude "*" --include "*.otf" --content-type "font/otf"
+          aws s3 sync fonts/ "$DEST/" \
+            --endpoint-url "${{ secrets.S3_ENDPOINT }}" \
+            --cache-control "public, max-age=31536000, immutable" \
+            --exclude "*" --include "*.woff2" --content-type "font/woff2"
+          aws s3 sync fonts/ "$DEST/" \
+            --endpoint-url "${{ secrets.S3_ENDPOINT }}" \
+            --cache-control "public, max-age=31536000, immutable" \
+            --exclude "*" --include "*.css" --content-type "text/css; charset=utf-8"
