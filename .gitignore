@@ -9,9 +9,14 @@
 venv/
 __pycache__/
 *.pyc
+.ruff_cache/
 
 # Build / export output
 build/
 fonts/
 master_ufo/
+master_ufos/
 instance_ufo/
+instance_ufos/
+build.ninja
+.ninja_log
